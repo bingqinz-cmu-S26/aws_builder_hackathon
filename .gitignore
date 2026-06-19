@@ -1,0 +1,21 @@
+
+# InsForge & AI agent skills
+.next
+node_modules
+artifacts
+.env
+.env.*
+!.env.example
+.insforge
+.agent
+.agents
+.augment
+.claude
+.cline
+.github/copilot*
+.kilocode
+.qoder
+.qwen
+.roo
+.trae
+.windsurf

@@ -1,0 +1,37 @@
+{
+  "name": "aws_builder_hackathon",
+  "version": "1.0.0",
+  "description": "RecallMe: voice-first event memory copilot for builders.",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint ."
+  },
+  "keywords": [
+    "hackathon",
+    "ai",
+    "personal-crm"
+  ],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@insforge/sdk": "^1.4.2",
+    "@vapi-ai/web": "^2.5.2",
+    "lucide-react": "^1.21.0",
+    "next": "^16.2.9",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "eslint": "^9.39.4",
+    "eslint-config-next": "^16.2.9",
+    "playwright": "^1.61.0",
+    "typescript": "^6.0.3"
+  }
+}
