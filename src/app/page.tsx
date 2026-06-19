@@ -16,7 +16,15 @@ import { DetailPanel, type DetailView } from "@/components/detail-panel";
 import { DraftCard } from "@/components/draft-card";
 import { EventManager } from "@/components/event-manager";
 import { VapiRecallPanel } from "@/components/vapi-recall-panel";
-import { appendVoiceLog, buildStats, buildVapiMemoryContext, errorMessage, fetchJson } from "@/lib/client-utils";
+import {
+  appendVoiceLog,
+  buildStats,
+  buildVapiMemoryContext,
+  buildVapiRetrievalMessage,
+  buildVapiSpokenRetrieval,
+  errorMessage,
+  fetchJson
+} from "@/lib/client-utils";
 import { compactEventTitle } from "@/lib/display";
 import type { EventRecord } from "@/lib/event";
 import { getMemoryInsight, getMemoryProfile } from "@/lib/insights";
@@ -44,7 +52,12 @@ type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => {
 
 type VapiClient = {
   stop: () => Promise<void> | void;
-  send: (message: { type: "add-message"; message: { role: "system" | "user"; content: string } }) => void;
+  send: (message: {
+    type: "add-message";
+    message: { role: "system" | "user" | "assistant"; content: string };
+    triggerResponseEnabled?: boolean;
+  }) => void;
+  say?: (message: string, endCallAfterSpoken?: boolean, interruptionsEnabled?: boolean, interruptAssistantEnabled?: boolean) => void;
 };
 
 declare global {
@@ -229,7 +242,7 @@ export default function Home() {
     }
   };
 
-  const handleSearch = async (nextQuery = query) => {
+  const handleSearch = async (nextQuery = query, options: { speakToVapi?: boolean } = {}) => {
     const activeQuery = nextQuery.trim();
     if (!activeQuery) return;
     setQuery(activeQuery);
@@ -245,6 +258,20 @@ export default function Home() {
       if (firstMatch?.id) setSelectedId(firstMatch.id);
       setDetailView(data.matches.length ? "matches" : "people");
       if (data.warning) setNotice(`Fallback search used: ${data.warning}`);
+      if (options.speakToVapi && vapiRef.current) {
+        const retrievalMessage = buildVapiRetrievalMessage(activeQuery, data.answer, data.matches);
+        const spokenAnswer = buildVapiSpokenRetrieval(data.answer, data.matches);
+        vapiRef.current.send({
+          type: "add-message",
+          message: { role: "system", content: retrievalMessage }
+        });
+        vapiRef.current.send({
+          type: "add-message",
+          message: { role: "assistant", content: spokenAnswer }
+        });
+        vapiRef.current.say?.(spokenAnswer, false, true, true);
+        setVapiTranscript((current) => appendVoiceLog(current, "RecallMe", spokenAnswer));
+      }
     } catch (error) {
       setNotice(errorMessage(error));
     } finally {
@@ -357,7 +384,7 @@ export default function Home() {
         if (maybeTranscript.type === "transcript" && maybeTranscript.transcriptType !== "partial" && maybeTranscript.transcript) {
           const speaker = maybeTranscript.role === "assistant" ? "RecallMe" : "You";
           setVapiTranscript((current) => appendVoiceLog(current, speaker, maybeTranscript.transcript || ""));
-          if (maybeTranscript.role === "user") void handleSearch(maybeTranscript.transcript);
+          if (maybeTranscript.role === "user") void handleSearch(maybeTranscript.transcript, { speakToVapi: true });
         }
       });
       await vapi.start(config.vapiAssistantId, { variableValues: { memory_context: memoryContext, event_name: eventName } });

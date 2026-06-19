@@ -107,8 +107,8 @@ export function getMemoryProfile(memory: MemoryCard): MemoryProfile {
     needs: textValue(payload.needs) || inferNeeds(memory),
     offers: textValue(payload.offers) || inferOffers(memory),
     consent: textValue(payload.consent) || "ok to follow up",
-    personalHook: textValue(payload.personal_hook) || inferPersonalHook(memory),
-    socialInvite: textValue(payload.social_invite) || inferSocialInvite(memory),
+    personalHook: sanitizeSocialText(textValue(payload.personal_hook) || inferPersonalHook(memory)),
+    socialInvite: sanitizeSocialText(textValue(payload.social_invite) || inferSocialInvite(memory)),
     companyInviteFit: textValue(payload.company_invite_fit) || inferCompanyInviteFit(memory),
     memoryTitle: metAt,
     memorySummary: textValue(payload.memory_summary) || insight.important,
@@ -247,12 +247,23 @@ function inferPersonalHook(memory: MemoryCard) {
 
 function inferSocialInvite(memory: MemoryCard) {
   const haystack = `${memory.tags.join(" ")} ${memory.project} ${memory.role}`.toLowerCase();
-  if (haystack.includes("physical ai") || haystack.includes("robot")) return "invite to a weekend hike with a quick physical AI demo walk";
-  if (haystack.includes("community")) return "invite to a women builders hike or founder dinner";
+  if (haystack.includes("physical ai") || haystack.includes("robot")) return "invite to a coffee walk with a quick physical AI demo chat";
+  if (haystack.includes("community")) return "invite to a women-builder dinner or small co-host planning walk";
   if (haystack.includes("health")) return "invite to a calm coffee chat with healthcare operator friends";
   if (haystack.includes("vc") || haystack.includes("investor")) return "invite to a small founder-investor walk, not a big noisy mixer";
   if (haystack.includes("hr") || haystack.includes("hiring")) return "invite to a career fair prep breakfast or talent roundtable";
   return "invite to a coffee walk or small builder picnic";
+}
+
+function sanitizeSocialText(value: string) {
+  return value
+    .replace(/\bwomen builders hike\b/gi, "women-builder dinner")
+    .replace(/\bwomen-builder hike\b/gi, "women-builder dinner")
+    .replace(/\bSaturday hike plus\b/gi, "coffee walk plus")
+    .replace(/\bweekend hikes\b/gi, "weekend walks")
+    .replace(/\bhiking\b/gi, "walking")
+    .replace(/\bhikes\b/gi, "walks")
+    .replace(/\bhike\b/gi, "walk");
 }
 
 function inferCompanyInviteFit(memory: MemoryCard) {

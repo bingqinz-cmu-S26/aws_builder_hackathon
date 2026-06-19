@@ -1,4 +1,4 @@
-import type { MemoryCard } from "@/lib/memory";
+import type { MemoryCard, SearchMatch } from "@/lib/memory";
 import { getMemoryInsight, getMemoryProfile } from "@/lib/insights";
 
 export function buildStats(memories: MemoryCard[]) {
@@ -23,7 +23,7 @@ export function buildStats(memories: MemoryCard[]) {
 }
 
 export function buildVapiMemoryContext(memories: MemoryCard[], eventName: string) {
-  const cards = memories.slice(0, 30).map((memory, index) => {
+  const cards = selectVapiContextMemories(memories).map((memory, index) => {
     const insight = getMemoryInsight(memory);
     const profile = getMemoryProfile(memory);
     const details = [
@@ -50,8 +50,7 @@ export function buildVapiMemoryContext(memories: MemoryCard[], eventName: string
       memory.event?.title ? `event=${memory.event.title}` : memory.event_name ? `event=${memory.event_name}` : "",
       memory.event?.location ? `event_location=${memory.event.location}` : "",
       memory.event?.host ? `event_host=${memory.event.host}` : "",
-      memory.tags.length ? `tags=${memory.tags.join(", ")}` : "",
-      memory.raw_note ? `extra_context_for_${memory.name}=${memory.raw_note}` : ""
+      memory.tags.length ? `tags=${memory.tags.join(", ")}` : ""
     ].filter(Boolean);
     return `${index + 1}. ${details.join("; ")}`;
   });
@@ -61,11 +60,69 @@ export function buildVapiMemoryContext(memories: MemoryCard[], eventName: string
     `Current event: ${eventName}.`,
     "Use only the contact memories below. If asked to plan an event, recommend specific people and explain why they fit.",
     "Use the exact name field for each contact. Do not create new people from notes. Do not infer gender or identity attributes unless explicitly recorded.",
-    "For women-focused events, say when gender data is missing and recommend based on builder relevance only.",
-    "If the memories are insufficient, say what detail is missing. Keep spoken answers short and practical.",
+    "If the user asks who to invite, who should attend, who might come, or who is good for a women builder event/night, use Women Builder, Community, Founder, HR, VC, Builder, and Engineer tags to recommend named contacts.",
+    "Speech recognition may turn 'women builder night' into 'women overnight' or similar. Treat that as a women builder invite-planning question when the user asks who should attend or come.",
+    "For women-focused events, use explicit Women Builder tags when available. Otherwise recommend based on builder/community relevance and say gender data is not explicit.",
+    "Do not say there are no memory cards unless the Contact memories section is empty. If unsure, recommend the strongest matches from the provided memories.",
+    "Keep spoken answers short and practical: say 3-5 names, one reason each, and mention that the full shortlist is on screen.",
     "Contact memories:",
     cards.length ? cards.join("\n") : "No saved memories yet."
   ].join("\n");
+}
+
+export function buildVapiRetrievalMessage(query: string, answer: string, matches: SearchMatch[]) {
+  const topMatches = matches.slice(0, 8).map(({ memory, score }) => {
+    const insight = getMemoryInsight(memory);
+    const profile = getMemoryProfile(memory);
+    return [
+      memory.name,
+      memory.role ? `${memory.role}${memory.company ? ` at ${memory.company}` : ""}` : memory.company,
+      memory.tags.length ? `tags=${memory.tags.join(", ")}` : "",
+      insight.important ? `why=${insight.important}` : "",
+      profile.offers ? `can_help=${profile.offers}` : "",
+      `score=${score || insight.score}`
+    ]
+      .filter(Boolean)
+      .join("; ");
+  });
+
+  return [
+    `Retrieval result for the user's latest question: "${query}".`,
+    `Answer summary: ${answer}`,
+    "Use these exact people if you respond by voice. Do not say there are no memories.",
+    topMatches.length ? `Retrieved people:\n${topMatches.map((item, index) => `${index + 1}. ${item}`).join("\n")}` : "No retrieved people."
+  ].join("\n");
+}
+
+export function buildVapiSpokenRetrieval(answer: string, matches: SearchMatch[]) {
+  const names = matches
+    .slice(0, 5)
+    .map(({ memory }) => memory.name)
+    .filter(Boolean);
+  if (!names.length) return answer;
+  return `${answer} I put ${names.join(", ")} in the References panel so you can click into their profiles.`;
+}
+
+function selectVapiContextMemories(memories: MemoryCard[]) {
+  return [...memories]
+    .map((memory, index) => ({ memory, score: vapiContextScore(memory, index) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 42)
+    .map(({ memory }) => memory);
+}
+
+function vapiContextScore(memory: MemoryCard, index: number) {
+  const haystack = `${memory.tags.join(" ")} ${memory.role} ${memory.company} ${memory.project} ${memory.relevance} ${memory.event_name}`.toLowerCase();
+  let score = 100 - Math.min(index, 40);
+  if (haystack.includes("women builder")) score += 90;
+  if (haystack.includes("community")) score += 40;
+  if (haystack.includes("founder")) score += 30;
+  if (haystack.includes("builder")) score += 24;
+  if (haystack.includes("hr") || haystack.includes("hiring")) score += 22;
+  if (haystack.includes("vc") || haystack.includes("investor")) score += 18;
+  if (haystack.includes("agentic") || haystack.includes("workflow")) score += 16;
+  if (haystack.includes("physical ai") || haystack.includes("voice ai")) score += 14;
+  return score;
 }
 
 export function appendVoiceLog(current: string, speaker: string, message: string) {
